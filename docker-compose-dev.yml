@@ -24,6 +24,10 @@ services:
       - POSTGRES_PORT=
       - ACCOUNT_DEFAULT_HTTP_PROTOCOL=http
       - SECRET_KEY=
+      - GOOGLE_CLIENT_ID=
+      - GOOGLE_CLIENT_SECRET=
+      - GITHUB_CLIENT_ID=
+      - GITHUB_CLIENT_SECRET=
     networks:
       - mynetwork
     develop:

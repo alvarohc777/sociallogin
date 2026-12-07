@@ -109,7 +109,9 @@ python manage.py createsuperuser
 # Add google social login
 # 1. Add 127..0.0.1:8000 to sites
 # 2. Get ID from site and verify it on the settings SITE_ID = 2
-# 3. Add social login provider secret token and key
+# 3. Set the provider credentials as environment variables (never in the repo):
+#    GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET
+#    Do not also add a Social Application for the same provider in the admin.
 
 # Add router, api and url
 
