@@ -185,6 +185,18 @@ SOCIALACCOUNT_PROVIDERS = {
     },
 }
 
+# OAuth client credentials come from environment variables, never from the repo.
+# If a provider has both variables set, allauth uses this app config.
+# Do not also keep a SocialApp row for the same provider in the database:
+# allauth fails when it finds two apps for one provider.
+for _provider in ("google", "github"):
+    _client_id = os.environ.get(f"{_provider.upper()}_CLIENT_ID")
+    _secret = os.environ.get(f"{_provider.upper()}_CLIENT_SECRET")
+    if _client_id and _secret:
+        SOCIALACCOUNT_PROVIDERS[_provider]["APPS"] = [
+            {"client_id": _client_id, "secret": _secret, "key": ""}
+        ]
+
 HEADLESS_FRONTEND_URLS = {
     "account_confirm_email": f"{FRONTEND_URL}/account/verify-email/{{key}}",
     "account_reset_password": f"{FRONTEND_URL}/account/password/reset",

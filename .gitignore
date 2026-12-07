@@ -34,3 +34,8 @@ yarn-error.log*
 env/
 *.pyc
 
+
+# Local databases (may hold users, sessions and OAuth secrets)
+*.sqlite3
+*.sqlite3-journal
+db.sqlite3
