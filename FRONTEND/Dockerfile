@@ -1,15 +1,18 @@
-# Stage 1: Build Stage
-FROM node:slim AS develop
-WORKDIR /sociallogin.frontend/
-RUN npm install -g @quasar/cli
+# Stage 1: dependencies (also the dev server of docker-compose-dev.yml)
+FROM node:22-slim AS develop
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
 COPY . .
-RUN npm install
 
+# Stage 2: build the SPA
 FROM develop AS build
-RUN quasar build
+RUN npx quasar build
 
-# Stage 2: Final Stage
-FROM nginx:1.25.3-alpine3.18 AS prod
-COPY --from=build /sociallogin.frontend/dist/spa/ /usr/share/nginx/html
-COPY nginx/conf.d/default.conf /etc/nginx/conf.d/default.conf
-
+# Stage 3: nginx with the built files. It also forwards the backend paths.
+FROM nginx:1.28-alpine AS production-stage
+# In a Web App with sidecars, all containers share localhost.
+ENV BACKEND_UPSTREAM=http://127.0.0.1:8000
+COPY --from=build /app/dist/spa/ /usr/share/nginx/html
+COPY nginx/templates/ /etc/nginx/templates/
+EXPOSE 80

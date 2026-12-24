@@ -9,7 +9,7 @@ import axios from 'axios'
 // for each client)
 const BASE_URL = process.env.DEV
   ? 'http://localhost'
-  : 'https://sociallogin.azurewebsites.net'
+  : ''
 
 const api = axios.create({ baseURL: BASE_URL, withCredentials: true })
 api.defaults.timeout = 5000

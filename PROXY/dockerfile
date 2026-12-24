@@ -1,8 +1,4 @@
-FROM nginx:stable-perl AS dev
-WORKDIR /etc/nginx/conf.d/
-
-COPY ./default.conf.dev ./default.conf
-
-FROM dev AS prod
-COPY ./default.conf.prod ./default.conf
-
+# Only for local development (docker-compose-dev.yml).
+# In production, the nginx in FRONTEND does this job.
+FROM nginx:1.28-alpine AS dev
+COPY ./default.conf.dev /etc/nginx/conf.d/default.conf
