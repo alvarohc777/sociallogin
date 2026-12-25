@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.0/ref/settings/
 """
 
 from pathlib import Path
+from urllib.parse import urlsplit
 import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -29,9 +30,16 @@ IS_PROD = os.environ.get("is_prod", "") == "True"
 DEBUG = not IS_PROD
 
 if IS_PROD:
-    ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", None).split(",")
-    CORS_ALLOWED_ORIGINS = os.environ.get("CORS_ALLOWED_ORIGINS", None).split(",")
-    FRONTEND_URL = os.environ.get("FRONTEND_URL", None)
+    # Public address of the app, for example https://my-app.azurewebsites.net.
+    # The browser sees one origin (nginx forwards to Django), so the allowed
+    # host and the trusted origin come from it.
+    FRONTEND_URL = os.environ["FRONTEND_URL"].rstrip("/")
+    ALLOWED_HOSTS = [urlsplit(FRONTEND_URL).hostname]
+    CSRF_TRUSTED_ORIGINS = [FRONTEND_URL]
+    ACCOUNT_DEFAULT_HTTP_PROTOCOL = urlsplit(FRONTEND_URL).scheme
+    # App Service ends TLS. nginx passes its X-Forwarded-Proto header.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = FRONTEND_URL.startswith("https://")
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -39,14 +47,12 @@ if IS_PROD:
             "USER": os.environ.get("POSTGRES_USER"),
             "PASSWORD": os.environ.get("POSTGRES_PASSWORD"),
             "HOST": os.environ.get("POSTGRES_HOST"),
-            "PORT": os.environ.get("POSTGRES_PORT"),
+            "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+            "OPTIONS": {"sslmode": os.environ.get("POSTGRES_SSLMODE", "require")},
         }
     }
-    ACCOUNT_DEFAULT_HTTP_PROTOCOL = os.environ.get("ACCOUNT_DEFAULT_HTTP_PROTOCOL", None)
-    CSRF_TRUSTED_ORIGINS = os.environ.get("CSRF_TRUSTED_ORIGINS", None).split(",")
 else:
     ALLOWED_HOSTS = [
-        "sociallogin.azurewebsites.net",
         "localhost",
         "backend",
         "[::1]",
@@ -58,9 +64,6 @@ else:
             "NAME": BASE_DIR / "db.sqlite3",
         }
     }
-    CORS_ALLOWED_ORIGINS = [
-        "http://localhost", 
-    ]
 
 # Application definition
 
@@ -85,6 +88,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves /static (admin files) from the backend container, no shared volume.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -152,8 +157,8 @@ USE_TZ = True
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.0/howto/static-files/
-STATIC_ROOT = os.path.join(BASE_DIR, "/static")
-STATIC_URL = "static/"
+STATIC_ROOT = "/static"
+STATIC_URL = "/static/"
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
@@ -202,7 +207,7 @@ HEADLESS_FRONTEND_URLS = {
     "account_reset_password": f"{FRONTEND_URL}/account/password/reset",
     "account_reset_password_from_key": f"{FRONTEND_URL}/account/password/reset/key/{{key}}",
     "account_signup": f"{FRONTEND_URL}/account/signup",
-    "socialaccount_login_error": f"google.com" 
+    "socialaccount_login_error": f"{FRONTEND_URL}/login",
 }
 
 SESSION_COOKIE_NAME = "sessionid"  # Default, but ensure it's not changed

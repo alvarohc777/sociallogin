@@ -161,10 +161,10 @@ pip install "psycopg[binary,pool]"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": "radowski_dev",
-        "USER": "alvarohc777",
-        "PASSWORD": "rada-app#1",
-        "HOST": "radowski.postgres.database.azure.com",
+        "NAME": "<database>",
+        "USER": "<user>",
+        "PASSWORD": "CHANGE_ME",
+        "HOST": "<server>.postgres.database.azure.com",
         "PORT": "5432",
     }
 }

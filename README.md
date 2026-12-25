@@ -1,8 +1,9 @@
 # sociallogin (sociallogin)
 
 Django-Allauth Social Login
-Headless social login app with Django-Allauth and Django-Ninja backend, Quasar (Vue.js) frontend. Hosted on Azure Web App with Nginx and Gunicorn. Supports Google, GitHub, and Discord logins, tracks active sessions, and manages providers.
+Headless social login app with Django-Allauth and Django-Ninja backend, Quasar (Vue.js) frontend. Hosted on Azure App Service with sidecar containers (Nginx and Gunicorn). Supports Google, GitHub, and Discord logins, tracks active sessions, and manages providers.
 
+To deploy or publish a version, see [docs/deploy-azure.md](docs/deploy-azure.md).
 
 ## Install the dependencies
 ```bash

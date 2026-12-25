@@ -1,0 +1,116 @@
+# A push of a tag v* builds both images, pushes them to GHCR and deploys that tag to Azure.
+# Rollback: Actions -> "Build, publish and deploy" -> Run workflow -> an existing tag.
+
+name: Build, publish and deploy
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing image tag to deploy (rollback), for example v2.0.0'
+        required: true
+
+concurrency: production
+
+env:
+  AZURE_WEBAPP_NAME: sociallogin
+
+jobs:
+  build:
+    # Builds only for a new tag; a manual rollback skips it
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - name: backend
+            context: BACKEND
+          - name: frontend
+            context: FRONTEND
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}.${{ matrix.name }}
+          tags: |
+            type=ref,event=tag
+            type=raw,value=latest
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          target: production-stage
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    needs: build
+    # Runs after the build, or alone in a rollback
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write   # OIDC login to Azure, no stored password
+      contents: read
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login to Azure (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # "az webapp sitecontainers create" ignores inheritAppSettingsAndConnectionStrings,
+      # so this step calls the REST API. The frontend container must not get the secrets.
+      - name: Point both containers to the new tag
+        run: |
+          set -euo pipefail
+          SITE_ID=$(az webapp list --query "[?name=='$AZURE_WEBAPP_NAME'].id | [0]" -o tsv)
+          [ -n "$SITE_ID" ] || { echo "Web App $AZURE_WEBAPP_NAME not found"; exit 1; }
+          for NAME in $(jq -r '.[].name' deploy/sitecontainers.json); do
+            jq --arg n "$NAME" --arg t "$TAG" \
+              '.[] | select(.name == $n) | {properties: (.properties | .image += ":" + $t)}' \
+              deploy/sitecontainers.json > body.json
+            az rest --method PUT --body @body.json --output none \
+              --url "https://management.azure.com$SITE_ID/sitecontainers/$NAME?api-version=2024-11-01"
+            echo "$NAME -> $TAG"
+          done
+          # Moves the app from Docker Compose to sidecars on the first run; no change later.
+          az webapp config set --ids "$SITE_ID" --linux-fx-version SITECONTAINERS --output none
+          az webapp restart --ids "$SITE_ID"
+
+      - name: Check that the frontend reaches the backend
+        run: |
+          HOST=$(az webapp list --query "[?name=='$AZURE_WEBAPP_NAME'].defaultHostName | [0]" -o tsv)
+          sleep 30
+          curl --fail --silent --show-error --retry 20 --retry-delay 15 --retry-all-errors \
+            --output /dev/null "https://$HOST/_allauth/browser/v1/config"
+          # Fails if the app still runs in another mode than sidecars
+          az webapp config show --ids "$(az webapp list --query "[?name=='$AZURE_WEBAPP_NAME'].id | [0]" -o tsv)" \
+            --query linuxFxVersion -o tsv | grep -i '^sitecontainers'
+          echo "https://$HOST is up"

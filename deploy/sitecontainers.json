@@ -1,0 +1,22 @@
+[
+  {
+    "name": "frontend",
+    "properties": {
+      "image": "ghcr.io/alvarohc777/sociallogin.frontend",
+      "targetPort": "80",
+      "isMain": true,
+      "authType": "Anonymous",
+      "inheritAppSettingsAndConnectionStrings": false
+    }
+  },
+  {
+    "name": "backend",
+    "properties": {
+      "image": "ghcr.io/alvarohc777/sociallogin.backend",
+      "targetPort": "8000",
+      "isMain": false,
+      "authType": "Anonymous",
+      "inheritAppSettingsAndConnectionStrings": true
+    }
+  }
+]

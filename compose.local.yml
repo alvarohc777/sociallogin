@@ -1,0 +1,52 @@
+# Runs the production containers on this computer, with an empty PostgreSQL.
+# As in the Azure Web App, frontend and backend share localhost.
+# The only real values are GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, from .env (not in git).
+# See docs/run-locally.md.
+name: sociallogin-local
+
+services:
+  frontend:
+    build:
+      context: ./FRONTEND
+      target: production-stage
+    ports:
+      - "127.0.0.1:8080:80"
+
+  backend:
+    build:
+      context: ./BACKEND
+      target: production-stage
+    network_mode: "service:frontend"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      is_prod: "True"
+      FRONTEND_URL: http://localhost:8080
+      SECRET_KEY: local-only-not-a-secret-local-only-not-a-secret-local-only
+      POSTGRES_HOST: db
+      POSTGRES_NAME: sociallogin
+      POSTGRES_USER: sociallogin
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_SSLMODE: disable
+      DJANGO_SUPERUSER_USERNAME: admin
+      DJANGO_SUPERUSER_EMAIL: admin@example.com
+      DJANGO_SUPERUSER_PASSWORD: local-only
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Add GOOGLE_CLIENT_ID to .env}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Add GOOGLE_CLIENT_SECRET to .env}
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: sociallogin
+      POSTGRES_USER: sociallogin
+      POSTGRES_PASSWORD: local-only
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sociallogin -h 127.0.0.1"]
+      interval: 3s
+      retries: 20
+
+volumes:
+  db_data:
