@@ -15,7 +15,7 @@ on:
 concurrency: production
 
 env:
-  AZURE_WEBAPP_NAME: sociallogin-v2
+  AZURE_WEBAPP_NAME: sociallogin
 
 jobs:
   build:
@@ -100,6 +100,8 @@ jobs:
               --url "https://management.azure.com$SITE_ID/sitecontainers/$NAME?api-version=2024-11-01"
             echo "$NAME -> $TAG"
           done
+          # Moves the app from Docker Compose to sidecars on the first run; no change later.
+          az webapp config set --ids "$SITE_ID" --linux-fx-version SITECONTAINERS --output none
           az webapp restart --ids "$SITE_ID"
 
       - name: Check that the frontend reaches the backend
@@ -108,4 +110,7 @@ jobs:
           sleep 30
           curl --fail --silent --show-error --retry 20 --retry-delay 15 --retry-all-errors \
             --output /dev/null "https://$HOST/_allauth/browser/v1/config"
+          # Fails if the app still runs in another mode than sidecars
+          az webapp config show --ids "$(az webapp list --query "[?name=='$AZURE_WEBAPP_NAME'].id | [0]" -o tsv)" \
+            --query linuxFxVersion -o tsv | grep -i '^sitecontainers'
           echo "https://$HOST is up"

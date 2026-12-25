@@ -1,9 +1,9 @@
 ---
 type: runbook
 title: Deploy sociallogin to Azure with sidecars
-description: How the two containers run in one Web App, how to create the Web App and how to publish a version.
+description: How the two containers run in one Web App, how to move the Web App from Docker Compose and how to publish a version.
 tags: [azure, app-service, sidecar, ci-cd]
-timestamp: 2026-12-24
+timestamp: 2026-12-25
 ---
 
 # Deploy sociallogin to Azure with sidecars
@@ -27,26 +27,41 @@ flowchart LR
 - The backend runs the migrations each time it starts (`BACKEND/start.sh`).
 - Migrations at start are safe with one instance. Before you scale out, move them to a separate job.
 
-## Create the Web App (one time)
+## Move the Web App from Docker Compose to sidecars (one time)
 
-Do these steps in order. The names of the App Settings are in `.env.example`.
+The Web App `sociallogin` keeps its name and address. Do not use `az webapp sitecontainers convert`: it copies the three old containers, and two of them listen on port 80.
 
-1. Create an empty PostgreSQL database and a database user for this app only.
-2. Create the Web App in the shared plan:
+Do these steps in order. Run the commands in WSL, in the same terminal.
+
+1. Save the current configuration. The file holds passwords: keep it out of git and chats.
 
    ```bash
-   az webapp create -g <resource-group> -p <plan> -n sociallogin-v2 --sitecontainers-app
-   az webapp update -g <resource-group> -n sociallogin-v2 --https-only true
+   RG=$(az webapp list --query "[?name=='sociallogin'].resourceGroup | [0]" -o tsv)
+   (umask 077; az webapp config show -g "$RG" -n sociallogin --query linuxFxVersion -o tsv > ~/sociallogin-compose-backup.txt)
    ```
 
-3. Add the App Settings in the portal: Web App → Environment variables. Generate `SECRET_KEY` with `openssl rand -base64 48`.
-4. In Google Cloud Console, add this redirect URI to the OAuth client: `https://<host>/accounts/google/login/callback/`.
-5. Create the deploy identity and the GitHub secrets: steps 4 and 5 of [connect-repo-to-azure](https://github.com/alvarohc777/dev-standards/blob/master/runbooks/connect-repo-to-azure.md).
-6. In GitHub, open the packages `sociallogin.backend` and `sociallogin.frontend`. Give this repository the role Write in "Manage Actions access". The packages must be public.
-7. Publish a version (next section).
-8. Log in to `/admin/`, then delete the setting `DJANGO_SUPERUSER_PASSWORD`.
+2. Add the App Settings in the portal: Web App → Environment variables. The names are in `.env.example`. Copy the `POSTGRES_*` values and `SECRET_KEY` from the old Compose configuration.
+   - If the database has a Social Application for Google, leave out `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for now. Both together break the login.
+   - `DJANGO_SUPERUSER_USERNAME` must be a new name if the database already has users.
+3. Turn on HTTPS only: `az webapp update -g "$RG" -n sociallogin --https-only true`.
+4. Create the deploy identity and the GitHub secrets: steps 4 and 5 of [connect-repo-to-azure](https://github.com/alvarohc777/dev-standards/blob/master/runbooks/connect-repo-to-azure.md).
+5. In GitHub, open the packages `sociallogin.backend` and `sociallogin.frontend`. Give this repository the role Write in "Manage Actions access". The packages must be public.
+6. Publish a version (next section). The workflow adds the two containers and changes the mode to sidecars. The site is down for a few minutes.
+7. Log in to `/admin/`, then delete the setting `DJANGO_SUPERUSER_PASSWORD`.
+8. If the database has a Social Application for Google: delete it in the admin, then add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the App Settings.
 
-If the Web App has another host name, change `FRONTEND_URL`, `AZURE_WEBAPP_NAME` in the workflow and the addresses in `FRONTEND/index.html`.
+The redirect URI in Google Cloud Console is `https://sociallogin.azurewebsites.net/accounts/google/login/callback/`.
+
+### Go back to Docker Compose
+
+This works until Azure retires Compose. The migrations of the new version stay in the database.
+
+```bash
+az webapp config set -g "$RG" -n sociallogin --linux-fx-version "$(cat ~/sociallogin-compose-backup.txt)" --output none
+az webapp sitecontainers delete -g "$RG" -n sociallogin --container-name backend
+az webapp sitecontainers delete -g "$RG" -n sociallogin --container-name frontend
+az webapp restart -g "$RG" -n sociallogin
+```
 
 ## Publish a version
 
@@ -57,4 +72,4 @@ git push origin vX.Y.Z
 
 Rollback: GitHub → Actions → "Build, publish and deploy" → Run workflow → an earlier tag.
 
-Do not add a Social Application for Google in the admin. The credentials come from the App Settings, and both together break the login.
+After the move, do not add a Social Application for Google in the admin. The credentials come from the App Settings, and both together break the login.
