@@ -9,7 +9,8 @@ server {
     # /accounts/ has the callback URL of Google and GitHub.
     location ~ ^/(api|_allauth|accounts|admin|static)/ {
         proxy_pass ${BACKEND_UPSTREAM};
-        proxy_set_header Host $host;
+        # $http_host keeps the port, so the login callback also works on localhost:8080
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
